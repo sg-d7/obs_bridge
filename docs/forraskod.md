@@ -97,6 +97,8 @@ flowchart TB
 | `internal/applog` | forgatott naplófájl, zároló fájl, írhatóság-ellenőrzés |
 | `internal/service` | `install`/`uninstall`/`start`/`stop`, szolgáltatásként futás |
 | `web/embed.go`, `web/static` | a beágyazott felület (HTML, JS, CSS) |
+| `tools/screenshots` | a dokumentáció képernyőképeinek elkészítése (`screenshots` build taggel) |
+| `docs/images` | a dokumentáció képernyőképei |
 
 ---
 
@@ -523,6 +525,22 @@ go test -race ./internal/obs ./internal/server
 | `internal/server/*_test.go` | a teljes HTTP réteg a hamis OBS-szel: jelenetek, Stúdió mód, kimenetek, felvétel, audio, elemek, SSE, beállítások, elrejtés, jelszócsere, port |
 | `internal/auth`, `config`, `secret`, `tlscert`, `applog`, `service` | egységtesztek |
 | `startup_test.go` | lefordítja az exe-t (`TestMain`), és ideiglenes mappákban futtatja: nem írható mappa (`icacls` tiltással), második példány, hibás konfig, hiányzó saját tanúsítvány, token a naplóban, ismeretlen parancs, jog nélküli `install` |
+
+### A dokumentáció képernyőképei
+
+```
+go test -tags screenshots ./tools/screenshots -v
+```
+
+A `tools/screenshots` csomag a felület változása után egy paranccsal újra elkészíti a `docs/images` képeit. A szokásos `go test ./...` nem futtatja, mert a `screenshots` build taget igényli.
+
+Működése:
+1. **A program felépítése.** A hamis OBS-t élethű példaadatokkal tölti fel (jelenetek, csoportok, audio források, futó stream és felvétel). Erre ugyanazzal a kóddal építi fel a bridge-et, mint a `main.go`.
+2. **A böngésző indítása.** Fej nélküli (ablak nélküli) Microsoft Edge-et indít, és a Chrome DevTools protokollon vezérli. Ehhez a meglévő `gorilla/websocket` függőséget használja, új függőség nem kell.
+3. **A képek.** Beállítja a munkamenet-sütit, telefonos (390 px, 2× felbontás) és asztali (1280 px) nézetben megnyitja az oldalakat, megvárja a tartalmat, és teljes oldalas képet ment.
+4. **A szemléltető cím.** A hamis OBS véletlen helyi címét a képeken a `192.168.1.10:4455` szemléltető címre cseréli; ez csak a megjelenítést érinti.
+
+Új kép felvételéhez a `screenshots_test.go`-ba kell egy újabb navigálás + `waitFor` + `shot` lépés, és a README-kbe a hivatkozás.
 
 Fontos tesztsegédek (`internal/server`):
 - `setupLive(t, configure...)` – hamis OBS, futó kliens rövid backoff-fal és bejelentkezett tesztszerver;

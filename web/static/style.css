@@ -367,3 +367,32 @@ main > section + section { margin-top: 1.5rem; }
 }
 .check-list input { width: 20px; height: 20px; padding: 0; }
 .hint.warning { color: #ffd27a; }
+
+/* A vezérlő oldal fejléce. Telefonon két sor: fent a kapcsolat és a gombok,
+   alatta az élő jelenet neve (hosszú név is kifér). Szélesebb képernyőn egy sor. */
+.statusbar.control-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "conn actions"
+    "live live";
+  gap: 0.4rem 0.75rem;
+}
+.control-bar .conn { grid-area: conn; margin-right: 0; }
+.control-bar .header-actions { grid-area: actions; display: flex; gap: 0.5rem; }
+.control-bar .live {
+  grid-area: live;
+  display: flex;
+  gap: 0.4rem;
+  min-width: 0;
+  align-items: baseline;
+}
+.control-bar #program-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (min-width: 640px) {
+  .statusbar.control-bar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "conn live actions";
+  }
+  .control-bar .live { justify-content: flex-end; }
+}

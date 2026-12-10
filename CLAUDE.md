@@ -37,6 +37,7 @@ go build -o obs_bridge.exe .
 go vet ./...
 go test ./...
 go test ./internal/server -run TestNev     # egyetlen teszt
+go test -tags screenshots ./tools/screenshots   # a docs/images képernyőképek újragenerálása (fej nélküli Edge)
 
 obs_bridge.exe                              # kézi futtatás, konzolra is naplóz
 obs_bridge.exe install | uninstall | start | stop   # Windows szolgáltatás (rendszergazdaként)

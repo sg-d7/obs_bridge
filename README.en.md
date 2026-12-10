@@ -227,11 +227,48 @@ As a service there is no console: everything goes to the log file.
 7. After saving, the bridge connects immediately. The green "OBS kapcsolódva" (OBS connected) label in the header shows that it worked.
 8. Recommended: on the Settings page, **replace the generated password** with one you can remember.
 
+<p align="center"><img src="docs/images/belepes.png" width="260" alt="The login page on a phone"></p>
+
+*The login page on a phone: a single "Jelszó" (Password) field and the "Belépés" (Log in) button. With a wrong password an error message appears below the field.*
+
 ---
 
 ## 4. Using the web interface
 
 ### Control page (`/`)
+
+> The screenshots were made with sample data: streaming and recording are running, and the "Kamera" (Camera) scene is live. The interface is in Hungarian; the English meaning is given in parentheses. The images can be regenerated with `go test -tags screenshots ./tools/screenshots`.
+
+<p align="center"><img src="docs/images/vezerlo-telefon.png" width="320" alt="The control page on a phone"></p>
+
+The control page on a phone, from top to bottom:
+
+1. **Header:**
+   - the green "OBS kapcsolódva" (OBS connected) label shows that the connection is alive; next to it are the *Beállítások* (Settings) and *Kijelentkezés* (Log out) buttons;
+   - below it the name of the live scene ("Élő: Kamera" – Live: Camera). On a wider screen this moves into the first row too.
+2. **Stream card:**
+   - the red border and the "ÉLŐ" (LIVE) label show that the stream is running;
+   - below it the elapsed time (01:23:45);
+   - the "Stream leállítása" (Stop stream) button asks for confirmation first.
+3. **Recording card:**
+   - the "FELVÉTEL" (RECORDING) label, the elapsed time and the name of the recorded file (without the folder);
+   - the "Szünet" (Pause) button pauses the recording. While paused, the button becomes "Folytatás" (Resume) and the time does not advance.
+4. **Jelenetek (Scenes):**
+   - the button with the red border is the live scene; pressing another button sends that scene live immediately;
+   - the "Segéd: feliratok" (Helper: captions) scene is not shown because it is hidden on the Settings page.
+5. **Elemek · Kamera (Items · Camera):**
+   - the sources of the edited scene; a green switch means the item is visible;
+   - "Alsó harmad" (Lower third) is a group (in bold), with its items indented below it. "Előadás címe" (Talk title) is currently hidden.
+6. **Audio:**
+   - "Mikrofon" (Microphone) is at −6 dB;
+   - "Asztali hang" (Desktop audio) is muted: the button is a red "Némítva" (Muted), and the name and value are struck through;
+   - the slider sets the volume between −60 and 0 dB.
+
+<p align="center"><img src="docs/images/vezerlo-asztali.png" width="720" alt="The control page on a desktop computer"></p>
+
+*On a desktop computer the same page uses a wider layout: the two outputs side by side, the scenes in one row.*
+
+The parts of the interface in short:
 
 - **Header:** the connection status and the name of the live scene. The *Beállítások* (Settings) and *Kijelentkezés* (Log out) buttons are here.
 - **Red bar:** there is no connection to OBS; the reason is shown in it. The controls are disabled meanwhile. The bridge keeps retrying on its own, with pauses growing from 2 seconds up to 30 seconds.
@@ -253,6 +290,25 @@ As a service there is no console: everything goes to the log file.
 
 Every change, including changes made in OBS itself, appears **immediately** on every open interface.
 
+#### In Studio Mode
+
+<p align="center"><img src="docs/images/studio-mod.png" width="320" alt="The control page in Studio Mode"></p>
+
+When Studio Mode is enabled in OBS:
+- a green **"Stúdió mód"** (Studio Mode) label appears next to "Jelenetek" (Scenes);
+- **a scene button does not send the scene live, it sets the preview.** In the picture "Prezentáció" (Presentation) is the preview (green border), while "Kamera" (Camera) is still live (red border);
+- the **"Átmenet → élő"** (Transition → live) button sends the preview live, using the transition configured in OBS;
+- the "Elemek" (Items) list shows the preview scene ("Elemek · Prezentáció"), so you can set what is visible on it before it goes live.
+
+#### When there is no connection to OBS
+
+<p align="center"><img src="docs/images/nincs-kapcsolat.png" width="320" alt="The control page without an OBS connection"></p>
+
+When OBS cannot be reached (e.g. it is not running, or the address is wrong):
+- **the header shows a red "Nincs OBS kapcsolat"** (No OBS connection) label, and below it a red bar gives the reason, here "Nem sikerült csatlakozni az OBS-hez" (Could not connect to OBS);
+- **the buttons are disabled,** and the scene, item and audio lists are empty;
+- **the bridge keeps retrying in the background.** As soon as OBS is reachable, the bar disappears and the lists return, without reloading the page.
+
 ### Settings page (`/beallitasok`)
 
 | Section | Purpose |
@@ -261,6 +317,20 @@ Every change, including changes made in OBS itself, appears **immediately** on e
 | **Elrejtés a vezérlő oldalon** (Hide on the control page) | Hide scenes (e.g. helper scenes) and audio sources. They stay hidden even after being renamed. The name of the live scene is shown in the header even if it is hidden. |
 | **Felületi jelszó** (Interface password) | Change the password. The current password is required, and the new one must be at least 8 characters. After the change, **every other device is logged out**. |
 | **Port és tanúsítvány** (Port and certificate) | The HTTPS port of the interface and your own certificate (paths of the PEM files). Takes effect **only after the bridge restarts**; until then a yellow bar indicates it. |
+
+<p align="center"><img src="docs/images/beallitasok.png" width="320" alt="The Settings page"></p>
+
+What the picture shows:
+- **Yellow bar at the top:** the port has been changed (9443), but this only takes effect after the bridge restarts. Until then it is shown on every page.
+- **OBS kapcsolat (OBS connection):** the saved OBS address. The password field is always shown empty; the program never sends the saved password back to the browser.
+- **Elrejtés a vezérlő oldalon (Hide on the control page):**
+  - every scene and audio source of OBS is listed;
+  - "Segéd: feliratok" is checked, so it does not appear on the control page;
+  - the list is only complete while the bridge is connected to OBS.
+- **Felületi jelszó (Interface password):** the current password, then the new one twice.
+- **Port és tanúsítvány (Port and certificate):** the yellow warning reminds you to run `obs_bridge.exe install` again after changing the port, otherwise the firewall does not let the new port in.
+
+Each section is saved with its own "Mentés" (Save) button; the other sections are not changed by it.
 
 **Changing the port:**
 1. Save the new port.

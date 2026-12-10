@@ -99,6 +99,8 @@ flowchart TB
 | `internal/applog` | rotated log file, lock file, writability check |
 | `internal/service` | `install`/`uninstall`/`start`/`stop`, running as a service |
 | `web/embed.go`, `web/static` | the embedded web interface (HTML, JS, CSS) |
+| `tools/screenshots` | generates the documentation screenshots (with the `screenshots` build tag) |
+| `docs/images` | the documentation screenshots |
 
 ---
 
@@ -525,6 +527,22 @@ go test -race ./internal/obs ./internal/server
 | `internal/server/*_test.go` | the whole HTTP layer with the fake OBS: scenes, Studio Mode, outputs, recording, audio, items, SSE, settings, hiding, password change, port |
 | `internal/auth`, `config`, `secret`, `tlscert`, `applog`, `service` | unit tests |
 | `startup_test.go` | builds the exe (`TestMain`) and runs it in temporary folders: folder not writable (using an `icacls` deny), second instance, invalid configuration, missing custom certificate, token in the log, unknown command, `install` without administrator rights |
+
+### Documentation screenshots
+
+```
+go test -tags screenshots ./tools/screenshots -v
+```
+
+After the interface changes, the `tools/screenshots` package regenerates the images in `docs/images` with one command. The usual `go test ./...` does not run it, because it requires the `screenshots` build tag.
+
+How it works:
+1. **Building the program.** It fills the fake OBS with realistic sample data (scenes, groups, audio sources, a running stream and recording). It then builds the bridge with the same code as `main.go`.
+2. **Starting the browser.** It starts a headless (windowless) Microsoft Edge and drives it over the Chrome DevTools protocol. For this it uses the existing `gorilla/websocket` dependency; no new dependency is needed.
+3. **Taking the screenshots.** It sets the session cookie, opens the pages in phone (390 px, 2× resolution) and desktop (1280 px) views, waits for the content and saves a full-page image.
+4. **The illustrative address.** In the images it replaces the fake OBS's random local address with the illustrative address `192.168.1.10:4455`; this only affects what is displayed.
+
+To add a new image, add another navigate + `waitFor` + `shot` step to `screenshots_test.go`, and a reference in the READMEs.
 
 Important test helpers (`internal/server`):
 - `setupLive(t, configure...)` – fake OBS, a running client with short backoff, and a logged-in test server;

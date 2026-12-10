@@ -7,12 +7,16 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header class="statusbar">
+  <header class="statusbar control-bar">
     <span id="conn" class="conn">Kapcsolódás…</span>
-    <span class="live-label">Élő:</span>
-    <strong id="program-name">—</strong>
-    <a href="/beallitasok" class="link-button">Beállítások</a>
-    <button id="logout" type="button" class="link-button">Kijelentkezés</button>
+    <span class="live">
+      <span class="live-label">Élő:</span>
+      <strong id="program-name">—</strong>
+    </span>
+    <span class="header-actions">
+      <a href="/beallitasok" class="link-button">Beállítások</a>
+      <button id="logout" type="button" class="link-button">Kijelentkezés</button>
+    </span>
   </header>
 
   <div id="banner" class="banner" hidden></div>

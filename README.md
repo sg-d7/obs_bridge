@@ -225,11 +225,48 @@ Szolgáltatásként nincs konzol: minden a naplófájlba kerül.
 7. Mentés után a bridge azonnal csatlakozik. A fejléc zöld „OBS kapcsolódva” felirata jelzi, hogy sikerült.
 8. Ajánlott: a Beállítások oldalon **cseréld le a generált jelszót** egy megjegyezhetőre.
 
+<p align="center"><img src="docs/images/belepes.png" width="260" alt="A belépési oldal telefonon"></p>
+
+*A belépési oldal telefonon: egyetlen jelszómező és a „Belépés” gomb. Hibás jelszónál a mező alatt hibaüzenet jelenik meg.*
+
 ---
 
 ## 4. A felület használata
 
 ### Vezérlő oldal (`/`)
+
+> A képernyőképek példaadatokkal készültek: a stream és a felvétel fut, a „Kamera” jelenet élő. A képek a `go test -tags screenshots ./tools/screenshots` paranccsal újragenerálhatók.
+
+<p align="center"><img src="docs/images/vezerlo-telefon.png" width="320" alt="A vezérlő oldal telefonon"></p>
+
+A vezérlő oldal telefonon, felülről lefelé:
+
+1. **Fejléc:**
+   - a zöld „OBS kapcsolódva” felirat jelzi, hogy él a kapcsolat; mellette a *Beállítások* és a *Kijelentkezés* gomb;
+   - alatta az élő jelenet neve („Élő: Kamera”). Szélesebb képernyőn ez is az első sorba kerül.
+2. **Stream kártya:**
+   - a piros keret és az „ÉLŐ” felirat jelzi, hogy a stream fut;
+   - alatta az eltelt idő (01:23:45);
+   - a „Stream leállítása” gomb előbb megerősítést kér.
+3. **Felvétel kártya:**
+   - a „FELVÉTEL” felirat, az eltelt idő és a rögzített fájl neve (mappa nélkül);
+   - a „Szünet” gombbal a felvétel szüneteltethető. Szüneteltetve a gomb „Folytatás” lesz, és az idő nem lép.
+4. **Jelenetek:**
+   - a piros keretes gomb az élő jelenet; egy másik gomb megnyomása azonnal élőbe küldi azt;
+   - a „Segéd: feliratok” jelenet azért nem látszik, mert a Beállításokban el van rejtve.
+5. **Elemek · Kamera:**
+   - a szerkesztett jelenet forrásai; a zöld kapcsoló jelzi, hogy az elem látható;
+   - az „Alsó harmad” csoport (félkövér), alatta behúzva a csoport elemei. Az „Előadás címe” most el van rejtve.
+6. **Audio:**
+   - a „Mikrofon” −6 dB-en szól;
+   - az „Asztali hang” némítva van: a gomb piros „Némítva”, a név és az érték áthúzott;
+   - a csúszkával a hangerő −60 és 0 dB között állítható.
+
+<p align="center"><img src="docs/images/vezerlo-asztali.png" width="720" alt="A vezérlő oldal asztali gépen"></p>
+
+*Asztali gépen ugyanez az oldal szélesebb elrendezésben: a két kimenet egymás mellett, a jelenetek egy sorban.*
+
+A felület részei röviden:
 
 - **Fejléc:** a kapcsolat állapota és az élő jelenet neve. Itt vannak a *Beállítások* és a *Kijelentkezés* gombok.
 - **Piros sáv:** nincs kapcsolat az OBS-sel, mellette az ok. Ilyenkor a vezérlők le vannak tiltva. A bridge magától újra és újra próbálkozik (2 mp-től növekvő, legfeljebb 30 mp-es szünetekkel).
@@ -251,6 +288,25 @@ Szolgáltatásként nincs konzol: minden a naplófájlba kerül.
 
 Minden változás, az OBS-ben végzett is, **azonnal** megjelenik minden nyitott felületen.
 
+#### Stúdió módban
+
+<p align="center"><img src="docs/images/studio-mod.png" width="320" alt="A vezérlő oldal Stúdió módban"></p>
+
+Ha az OBS-ben be van kapcsolva a Stúdió mód:
+- a „Jelenetek” mellett zöld **„Stúdió mód”** címke jelenik meg;
+- **a jelenetgomb nem élőbe küld, hanem az előnézetet állítja.** A képen a „Prezentáció” az előnézet (zöld keret), az élő továbbra is a „Kamera” (piros keret);
+- az **„Átmenet → élő”** gomb küldi az előnézetet élőbe, az OBS-ben beállított átmenettel;
+- az „Elemek” lista az előnézeti jelenetet mutatja („Elemek · Prezentáció”), így élesítés előtt be lehet állítani, mi látsszon rajta.
+
+#### Ha nincs kapcsolat az OBS-sel
+
+<p align="center"><img src="docs/images/nincs-kapcsolat.png" width="320" alt="A vezérlő oldal OBS kapcsolat nélkül"></p>
+
+Ha az OBS nem érhető el (pl. nem fut, vagy hibás a cím):
+- **a fejlécben piros „Nincs OBS kapcsolat” felirat látható,** alatta piros sávban az ok, itt: „Nem sikerült csatlakozni az OBS-hez”;
+- **a gombok le vannak tiltva,** a jelenet-, elem- és audiolisták üresek;
+- **a bridge a háttérben folyamatosan újrapróbálkozik.** Amint az OBS elérhető, a sáv eltűnik és a lista visszatér, frissítés nélkül.
+
 ### Beállítások oldal (`/beallitasok`)
 
 | Rész | Mire jó |
@@ -259,6 +315,20 @@ Minden változás, az OBS-ben végzett is, **azonnal** megjelenik minden nyitott
 | **Elrejtés a vezérlő oldalon** | Jelenetek (pl. segédjelenetek) és audio források elrejtése. Átnevezés után is rejtve maradnak. Az élő jelenet neve a fejlécben akkor is látszik, ha el van rejtve. |
 | **Felületi jelszó** | Jelszócsere. A jelenlegi jelszó kell hozzá, az új legalább 8 karakter. Csere után **minden más eszköz kijelentkezik**. |
 | **Port és tanúsítvány** | A felület HTTPS portja és saját tanúsítvány (PEM fájlok útvonala). Csak **a bridge újraindítása után** lép életbe; addig sárga sáv jelzi. |
+
+<p align="center"><img src="docs/images/beallitasok.png" width="320" alt="A Beállítások oldal"></p>
+
+A képen látható:
+- **Felül sárga sáv:** a port meg lett változtatva (9443), de ez csak a bridge újraindítása után érvényes. Az újraindításig minden oldalon látszik.
+- **OBS kapcsolat:** a mentett OBS cím. A jelszó mező mindig üresen jelenik meg, a mentett jelszót a program nem küldi vissza a böngészőnek.
+- **Elrejtés a vezérlő oldalon:**
+  - az OBS összes jelenete és audio forrása megjelenik;
+  - a „Segéd: feliratok” be van jelölve, ezért nem látszik a vezérlő oldalon;
+  - a lista csak akkor teljes, ha a bridge kapcsolódva van az OBS-hez.
+- **Felületi jelszó:** jelenlegi jelszó, majd kétszer az új.
+- **Port és tanúsítvány:** a sárga figyelmeztetés emlékeztet, hogy portváltás után az `obs_bridge.exe install` parancsot újra kell futtatni, különben a tűzfal nem engedi be az új portot.
+
+Mindegyik részt a saját „Mentés” gombja menti; a többi rész ettől nem változik.
 
 **Port módosítása:**
 1. Mentsd el az új portot.
