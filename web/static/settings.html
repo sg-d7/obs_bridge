@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Beállítások – OBS Bridge</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="statusbar">
+    <a href="/" class="link-button">← Vezérlés</a>
+    <span id="conn" class="conn">Kapcsolódás…</span>
+  </header>
+
+  <div id="banner" class="banner" hidden></div>
+  <div id="restart" class="notice" hidden>A port vagy a tanúsítvány megváltozott: a bridge újraindítása után lép életbe.</div>
+
+  <main class="settings">
+    <form id="obs-form" class="card">
+      <h2>OBS kapcsolat</h2>
+
+      <label for="obs-address">OBS címe (host:port)</label>
+      <input id="obs-address" name="obsAddress" type="text" inputmode="url"
+             placeholder="192.168.1.10:4455" autocomplete="off" required>
+
+      <label for="obs-password">OBS WebSocket jelszó</label>
+      <input id="obs-password" name="obsPassword" type="password" autocomplete="new-password">
+      <p id="password-hint" class="hint">Hagyd üresen, ha nem akarod megváltoztatni.</p>
+
+      <button type="submit">Mentés</button>
+      <p id="form-message" class="form-message" role="status" hidden></p>
+    </form>
+
+    <form id="hidden-form" class="card">
+      <h2>Elrejtés a vezérlő oldalon</h2>
+      <p class="hint">A bejelölt jelenetek és audio források nem jelennek meg a vezérlő oldalon. Átnevezés után is rejtve maradnak.</p>
+      <p id="hidden-offline" class="hint">Az OBS összes jelenetének listázásához kapcsolat kell.</p>
+      <h3>Jelenetek</h3>
+      <div id="hidden-scenes" class="check-list"></div>
+      <h3>Audio források</h3>
+      <div id="hidden-inputs" class="check-list"></div>
+      <button type="submit">Mentés</button>
+      <p class="form-message" data-role="message" role="status" hidden></p>
+    </form>
+
+    <form id="password-form" class="card">
+      <h2>Felületi jelszó</h2>
+      <label for="current-password">Jelenlegi jelszó</label>
+      <input id="current-password" name="currentPassword" type="password" autocomplete="current-password" required>
+      <label for="new-password">Új jelszó (legalább 8 karakter)</label>
+      <input id="new-password" name="newPassword" type="password" autocomplete="new-password" minlength="8" required>
+      <label for="new-password2">Új jelszó még egyszer</label>
+      <input id="new-password2" name="newPassword2" type="password" autocomplete="new-password" minlength="8" required>
+      <p class="hint">Csere után minden más eszköz kijelentkezik.</p>
+      <button type="submit">Jelszó cseréje</button>
+      <p class="form-message" data-role="message" role="status" hidden></p>
+    </form>
+
+    <form id="server-form" class="card">
+      <h2>Port és tanúsítvány</h2>
+      <p class="hint">A módosítás csak a bridge újraindítása után lép életbe.</p>
+      <label for="port">HTTPS port</label>
+      <input id="port" name="port" type="number" min="1" max="65535" required>
+      <p id="port-warning" class="hint warning" hidden>A tűzfalszabály frissítéséhez rendszergazdaként futtasd újra az <code>obs_bridge install</code> parancsot.</p>
+      <label for="tls-cert">Saját tanúsítvány fájlja (PEM, elhagyható)</label>
+      <input id="tls-cert" name="tlsCertFile" type="text" autocomplete="off" placeholder="C:\tanusitvany\cert.pem">
+      <label for="tls-key">Saját kulcs fájlja (PEM)</label>
+      <input id="tls-key" name="tlsKeyFile" type="text" autocomplete="off" placeholder="C:\tanusitvany\key.pem">
+      <p class="hint">Ha mindkettő üres, a bridge az önaláírt tanúsítványt használja. Relatív útvonal a program mappájához képest értendő.</p>
+      <button type="submit">Mentés</button>
+      <p class="form-message" data-role="message" role="status" hidden></p>
+    </form>
+  </main>
+
+  <script src="settings.js"></script>
+</body>
+</html>

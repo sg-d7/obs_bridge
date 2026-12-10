@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OBS Bridge</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="statusbar">
+    <span id="conn" class="conn">Kapcsolódás…</span>
+    <span class="live-label">Élő:</span>
+    <strong id="program-name">—</strong>
+    <a href="/beallitasok" class="link-button">Beállítások</a>
+    <button id="logout" type="button" class="link-button">Kijelentkezés</button>
+  </header>
+
+  <div id="banner" class="banner" hidden></div>
+  <div id="restart" class="notice" hidden>A port vagy a tanúsítvány megváltozott: a bridge újraindítása után lép életbe.</div>
+  <div id="toast" class="toast" role="alert" hidden></div>
+
+  <main>
+    <section class="outputs">
+      <div class="output" id="stream">
+        <div class="output-info">
+          <span class="output-name">Stream</span>
+          <span class="output-status" data-role="status">—</span>
+          <span class="output-time" data-role="time"></span>
+        </div>
+        <button type="button" data-role="toggle">Stream indítása</button>
+      </div>
+      <div class="output" id="record">
+        <div class="output-info">
+          <span class="output-name">Felvétel</span>
+          <span class="output-status" data-role="status">—</span>
+          <span class="output-time" data-role="time"></span>
+          <span class="output-file" data-role="file" title="A felvétel fájlneve"></span>
+        </div>
+        <div class="output-buttons">
+          <button type="button" data-role="pause" class="secondary" hidden>Szünet</button>
+          <button type="button" data-role="toggle">Felvétel indítása</button>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="section-head">
+        <h2>Jelenetek</h2>
+        <span id="studio-label" class="studio-label" hidden>Stúdió mód</span>
+      </div>
+      <button id="transition" type="button" class="transition" hidden>Átmenet → élő</button>
+      <div id="scenes" class="scene-grid"></div>
+    </section>
+
+    <section>
+      <h2>Elemek <span id="items-scene" class="section-sub"></span></h2>
+      <div id="items" class="item-list"></div>
+      <p id="items-empty" class="hint" hidden>A jelenetben nincs elem.</p>
+    </section>
+
+    <section>
+      <h2>Audio</h2>
+      <div id="inputs" class="input-list"></div>
+      <p id="inputs-empty" class="hint" hidden>Nincs hanggal rendelkező forrás.</p>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

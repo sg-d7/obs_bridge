@@ -1,0 +1,11 @@
+# Lefordított program
+*.exe
+
+# Futás közben létrejövő adatok (az exe mellett)
+config.json
+cert.pem
+key.pem
+*.tmp
+sessions.json
+obs_bridge.log*
+obs_bridge.lock
