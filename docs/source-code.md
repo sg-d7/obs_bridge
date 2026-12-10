@@ -30,6 +30,59 @@ Browser ──HTTPS REST (/api/*)──> Go server ──goobs (obs-websocket v5
   - the browser never talks to OBS directly.
 - **Commands:** REST calls specify a *target state* (e.g. `start`/`stop`, `muted: true`), not a toggle. If OBS is already in the requested state, no request is sent.
 
+### Components
+
+The user-level network overview and the connection flow are described in the [README](../README.en.md#system-architecture). The diagram below shows the packages inside the program and how they relate.
+
+```mermaid
+flowchart TB
+    subgraph CL["Browser (client)"]
+        APP["app.js / settings.js / login.js"]
+    end
+
+    subgraph EXE["obs_bridge.exe"]
+        MAIN["main.go<br/>commands, startup sequence"]
+        SVC["internal/service<br/>Windows service"]
+        SRV["internal/server<br/>REST, SSE, sessions, settings"]
+        WEB["web/static<br/>embedded web interface"]
+        OBSC["internal/obs<br/>Client: connection and state cache"]
+        AUTH["internal/auth<br/>password, sessions"]
+        CFG["internal/config<br/>config.json"]
+        SEC["internal/secret<br/>DPAPI"]
+        TLS["internal/tlscert<br/>certificate"]
+        LOG["internal/applog<br/>log, lock"]
+    end
+
+    OBS["OBS<br/>obs-websocket v5"]
+    DIR[("Data folder")]
+
+    APP -- "HTTPS REST /api/*" --> SRV
+    SRV -- "SSE /api/events" --> APP
+    SRV -- "files" --> WEB
+    SRV -- "commands, State(), Subscribe()" --> OBSC
+    OBSC <-- "goobs WebSocket:<br/>requests and events" --> OBS
+    SRV --> AUTH
+    SRV --> CFG
+    SRV --> SEC
+    MAIN --> SVC
+    MAIN --> LOG
+    MAIN --> CFG
+    MAIN --> TLS
+    MAIN --> AUTH
+    MAIN --> SRV
+    MAIN --> OBSC
+    CFG --> DIR
+    AUTH --> DIR
+    TLS --> DIR
+    LOG --> DIR
+```
+
+- **Clients only talk to the `internal/server` package.** Only `internal/obs` communicates with OBS.
+- **The two layers are connected in two ways:**
+  - **commands:** the server calls methods of `Client`, e.g. `SelectScene`;
+  - **notification:** the server subscribes to changes of `Client` (`Subscribe`), and on a signal it sends out a copy of `State()`.
+- **`main.go` wires everything together:** the startup sequence is described in section 2.
+
 ### Directory layout
 
 | Path | Role |
@@ -127,6 +180,71 @@ Steps of `connect(target)`:
 
 `SetTarget` (new OBS address or password) signals `Run` on the `reconfig` channel, which disconnects and reconnects immediately.
 
+#### Connection states
+
+```mermaid
+stateDiagram-v2
+    state "Nothing to connect with<br/>not_configured / password_undecryptable" as NC
+    state "Connecting<br/>connecting" as CO
+    state "Connected<br/>connected = true" as OK
+    state "Waiting before retry<br/>unreachable / auth_failed / unsupported_version" as WT
+
+    [*] --> NC: no OBS address, or the password cannot be decrypted
+    [*] --> CO: there is a valid target
+    NC --> CO: SetTarget (settings saved)
+    CO --> OK: authentication, version and full state OK
+    CO --> WT: error
+    WT --> CO: wait elapsed (2, 4, 8 … at most 30 s)
+    WT --> CO: SetTarget (wait is reset)
+    OK --> CO: dropped (disconnected), immediate retry
+    OK --> CO: SetTarget (disconnect, then again)
+    OK --> [*]: ctx cancelled (shutdown)
+```
+
+- The reason for the state is given by `ErrorCode`, which the interface shows in the red bar. The diagram also shows the code names.
+- When the `Run` loop leaves the `Connected` state, it makes the first attempt immediately. It only waits, longer and longer, after failed attempts.
+
+#### Connection message flow
+
+```mermaid
+sequenceDiagram
+    participant R as Client.Run
+    participant C as Client.connect
+    participant G as goobs
+    participant O as OBS
+    R->>C: connect(target)
+    C->>G: goobs.New(address, password, timeout)
+    G->>O: WebSocket connection
+    O-->>G: Hello (challenge, salt)
+    G->>O: Identify (hash built from password and salt, then the challenge)
+    alt wrong password
+        O-->>G: close with code 4009
+        G-->>C: error
+        C-->>R: auth_failed
+    else OK
+        O-->>G: Identified
+        C->>O: GetVersion
+        Note over C: obs-websocket at least 5.3.0, otherwise unsupported_version
+        C->>G: Listen(handleEvent) in a separate goroutine
+        C->>O: GetStudioModeEnabled, GetSceneList
+        C->>O: GetInputList, then GetInputVolume and GetInputMute per input
+        C->>O: GetSceneItemList, GetGroupSceneItemList per group
+        C->>O: GetStreamStatus, GetRecordStatus
+        Note over C: only now: c.conn = connection, notify()
+        C-->>R: done channel
+        loop while the connection is alive
+            O-)G: events
+            G-)C: handleEvent
+        end
+        G-->>C: Listen returns
+        Note over C: setDisconnected, close(done)
+        C-->>R: done closed, reconnect
+    end
+```
+
+- **The event listener goroutine starts before the initial queries,** so events arriving in the meantime are not lost.
+- **The `c.conn` field is only set after the full fetch;** until then `State()` reports "not connected".
+
 ### State and notification
 
 - **`State()`** returns a copy, so the caller cannot reach the internal slices.
@@ -221,6 +339,37 @@ A WebSocket server that imitates the obs-websocket v5 protocol.
 | `GET /` | file server | `index.html`, `app.js`, etc. |
 
 The response to a successful command is the fresh state, so the interface updates even if the SSE event is late.
+
+### Live updates: from the OBS event to the browser
+
+Example: someone switches the live scene in OBS, and two browsers are open.
+
+```mermaid
+sequenceDiagram
+    participant O as OBS
+    participant L as Listen goroutine
+    participant C as obs.Client
+    participant H1 as SSE handler (browser 1)
+    participant H2 as SSE handler (browser 2)
+    participant K1 as Browser 1
+    participant K2 as Browser 2
+    O-)L: CurrentProgramSceneChanged
+    L->>C: handleEvent, then setProgram(uuid)
+    Note over C: cache updated under mu
+    C->>C: refreshItemsIfEditedChanged
+    C-)H1: notify (signal on the channel, non-blocking)
+    C-)H2: notify
+    H1->>C: State() + restartRequired
+    H1-->>K1: event: state (complete JSON)
+    H2->>C: State() + restartRequired
+    H2-->>K2: event: state (complete JSON)
+    K1->>K1: render(state)
+    K2->>K2: render(state)
+```
+
+- **Every open browser has its own SSE handler** (`handleEvents`), which waits for a signal on the 1-element channel from `Subscribe()`.
+- **Thanks to coalescing, a slow client causes no problem.** If several changes follow each other quickly, the signals are merged, and with the next `State()` call the handler already sends the latest state. This is why the complete state is always sent, not the changes.
+- **Commands follow the same path.** When a command comes from the interface (e.g. `POST /api/scene`), the requesting browser gets the new state immediately in the HTTP response, and the other browsers get it through the OBS event, along the path above.
 
 ### Request decoding and errors
 

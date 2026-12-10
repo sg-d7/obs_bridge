@@ -28,6 +28,59 @@ Böngésző ──HTTPS REST (/api/*)──> Go szerver ──goobs (obs-websock
   - a böngésző soha nem kérdezi közvetlenül az OBS-t.
 - **Parancsok:** a REST hívások *célállapotot* adnak meg (pl. `start`/`stop`, `muted: true`), nem kapcsolót. Ha az OBS már a kért állapotban van, nem megy ki kérés.
 
+### Komponensek
+
+A felhasználói szintű hálózati képet és a kapcsolódás menetét a [README](../README.md#a-rendszer-felépítése) mutatja be. Az alábbi ábra a programon belüli csomagokat és a köztük lévő kapcsolatokat mutatja.
+
+```mermaid
+flowchart TB
+    subgraph KL["Böngésző (kliens)"]
+        APP["app.js / settings.js / login.js"]
+    end
+
+    subgraph EXE["obs_bridge.exe"]
+        MAIN["main.go<br/>parancsok, indítási sorrend"]
+        SVC["internal/service<br/>Windows szolgáltatás"]
+        SRV["internal/server<br/>REST, SSE, munkamenet, beállítások"]
+        WEB["web/static<br/>beágyazott felület"]
+        OBSC["internal/obs<br/>Client: kapcsolat és állapot-gyorsítótár"]
+        AUTH["internal/auth<br/>jelszó, munkamenetek"]
+        CFG["internal/config<br/>config.json"]
+        SEC["internal/secret<br/>DPAPI"]
+        TLS["internal/tlscert<br/>tanúsítvány"]
+        LOG["internal/applog<br/>napló, zár"]
+    end
+
+    OBS["OBS<br/>obs-websocket v5"]
+    DIR[("Adatmappa")]
+
+    APP -- "HTTPS REST /api/*" --> SRV
+    SRV -- "SSE /api/events" --> APP
+    SRV -- "fájlok" --> WEB
+    SRV -- "parancsok, State(), Subscribe()" --> OBSC
+    OBSC <-- "goobs WebSocket:<br/>kérések és események" --> OBS
+    SRV --> AUTH
+    SRV --> CFG
+    SRV --> SEC
+    MAIN --> SVC
+    MAIN --> LOG
+    MAIN --> CFG
+    MAIN --> TLS
+    MAIN --> AUTH
+    MAIN --> SRV
+    MAIN --> OBSC
+    CFG --> DIR
+    AUTH --> DIR
+    TLS --> DIR
+    LOG --> DIR
+```
+
+- **A kliensek csak az `internal/server` csomaggal beszélnek.** Az OBS-sel kizárólag az `internal/obs` kommunikál.
+- **A két réteget két kapcsolat köti össze:**
+  - **parancsok:** a szerver a `Client` metódusait hívja, pl. `SelectScene`;
+  - **értesítés:** a szerver feliratkozik a `Client` változásaira (`Subscribe`), és jelzéskor a `State()` másolatát küldi ki.
+- **A `main.go` rakja össze az egészet:** az indítási sorrendet a 2. fejezet írja le.
+
 ### Könyvtárszerkezet
 
 | Útvonal | Szerep |
@@ -125,6 +178,71 @@ A `connect(target)` lépései:
 
 A `SetTarget` (új OBS cím vagy jelszó) a `reconfig` csatornán jelez a `Run`-nak, amely azonnal bont és újracsatlakozik.
 
+#### A kapcsolat állapotai
+
+```mermaid
+stateDiagram-v2
+    state "Nincs mivel csatlakozni<br/>not_configured / password_undecryptable" as NC
+    state "Csatlakozás<br/>connecting" as CO
+    state "Kapcsolódva<br/>connected = true" as OK
+    state "Várakozás újrapróbálás előtt<br/>unreachable / auth_failed / unsupported_version" as WT
+
+    [*] --> NC: nincs OBS cím vagy a jelszó nem fejthető vissza
+    [*] --> CO: van érvényes cél
+    NC --> CO: SetTarget (Beállítások mentése)
+    CO --> OK: hitelesítés, verzió és teljes állapot rendben
+    CO --> WT: hiba
+    WT --> CO: letelt a várakozás (2, 4, 8 … legfeljebb 30 mp)
+    WT --> CO: SetTarget (a várakozás nullázódik)
+    OK --> CO: megszakadt (disconnected), azonnali újrapróba
+    OK --> CO: SetTarget (bontás, majd újra)
+    OK --> [*]: ctx megszűnt (leállítás)
+```
+
+- Az állapot okát az `ErrorCode` mondja meg, a felület ezt mutatja a piros sávban. Az ábrán a kódok neve is szerepel.
+- A `Run` ciklus a `Kapcsolódva` állapotból kilépve az első próbát azonnal megteszi. Csak a sikertelen próbák után vár, egyre hosszabban.
+
+#### A csatlakozás üzenetváltása
+
+```mermaid
+sequenceDiagram
+    participant R as Client.Run
+    participant C as Client.connect
+    participant G as goobs
+    participant O as OBS
+    R->>C: connect(target)
+    C->>G: goobs.New(cím, jelszó, időkorlát)
+    G->>O: WebSocket kapcsolat
+    O-->>G: Hello (challenge, salt)
+    G->>O: Identify (jelszóból és salt-ból, majd a challenge-ből képzett hash)
+    alt rossz jelszó
+        O-->>G: lezárás 4009-es kóddal
+        G-->>C: hiba
+        C-->>R: auth_failed
+    else rendben
+        O-->>G: Identified
+        C->>O: GetVersion
+        Note over C: obs-websocket legalább 5.3.0, különben unsupported_version
+        C->>G: Listen(handleEvent) külön gorutinban
+        C->>O: GetStudioModeEnabled, GetSceneList
+        C->>O: GetInputList, majd forrásonként GetInputVolume és GetInputMute
+        C->>O: GetSceneItemList, csoportonként GetGroupSceneItemList
+        C->>O: GetStreamStatus, GetRecordStatus
+        Note over C: csak most: c.conn = kapcsolat, notify()
+        C-->>R: done csatorna
+        loop amíg él a kapcsolat
+            O-)G: események
+            G-)C: handleEvent
+        end
+        G-->>C: a Listen visszatér
+        Note over C: setDisconnected, close(done)
+        C-->>R: done lezárva, újracsatlakozás
+    end
+```
+
+- **Az eseményfigyelő gorutin még a kezdeti lekérések előtt elindul,** így a közben érkező események sem vesznek el.
+- **A `c.conn` mező csak a teljes lekérés után kap értéket;** addig a `State()` „nincs kapcsolat” állapotot ad.
+
 ### Állapot és értesítés
 
 - **`State()`** másolatot ad vissza, így a hívó nem fér hozzá a belső szeletekhez.
@@ -219,6 +337,37 @@ Az obs-websocket v5 protokollt utánzó WebSocket szerver.
 | `GET /` | fájlszerver | `index.html`, `app.js` stb. |
 
 A sikeres parancsok válasza a friss állapot, így a felület akkor is frissül, ha az SSE késik.
+
+### Élő frissítés: az OBS eseménytől a böngészőig
+
+Példa: valaki az OBS-ben élő jelenetet vált, és két böngésző van nyitva.
+
+```mermaid
+sequenceDiagram
+    participant O as OBS
+    participant L as Listen gorutin
+    participant C as obs.Client
+    participant H1 as SSE kezelő (1. böngésző)
+    participant H2 as SSE kezelő (2. böngésző)
+    participant K1 as 1. böngésző
+    participant K2 as 2. böngésző
+    O-)L: CurrentProgramSceneChanged
+    L->>C: handleEvent, majd setProgram(uuid)
+    Note over C: mu alatt frissül a gyorsítótár
+    C->>C: refreshItemsIfEditedChanged
+    C-)H1: notify (jelzés a csatornán, nem blokkol)
+    C-)H2: notify
+    H1->>C: State() + restartRequired
+    H1-->>K1: event: state (teljes JSON)
+    H2->>C: State() + restartRequired
+    H2-->>K2: event: state (teljes JSON)
+    K1->>K1: render(state)
+    K2->>K2: render(state)
+```
+
+- **Minden nyitott böngészőhöz tartozik egy saját SSE kezelő** (`handleEvents`), amely a `Subscribe()` egy elemű csatornáján várja a jelzést.
+- **Az összevonás miatt a lassú kliens sem okoz gondot.** Ha több változás gyorsan követi egymást, a jelzések összevonódnak, és a kezelő a következő `State()` hívással már a legfrissebb állapotot küldi. Ezért kell mindig teljes állapotot küldeni, nem változásokat.
+- **Parancsnál is ugyanez az út.** Ha a felületről indul a parancs (pl. `POST /api/scene`), a kérő a HTTP válaszban azonnal megkapja az új állapotot, a többi böngésző pedig az OBS eseményén keresztül, a fenti úton.
 
 ### Kérés-dekódolás és hibák
 

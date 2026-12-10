@@ -18,6 +18,115 @@ Böngésző ──HTTPS──> OBS Bridge (ez a program) ──obs-websocket─�
 
 ---
 
+## A rendszer felépítése
+
+A rendszernek három szereplője van:
+- **az OBS**, egy gépen;
+- **a bridge** (`obs_bridge.exe`), egy Windowsos gépen;
+- **a kliensek**: a felhasználók böngészői telefonon, tableten vagy laptopon.
+
+A kliensek **soha nem kapcsolódnak közvetlenül az OBS-hez**: mindig a bridge-en keresztül vezérelnek.
+
+### Hálózati kép
+
+```mermaid
+flowchart LR
+    subgraph KL["Kliensek – bármely eszköz a helyi hálón"]
+        direction TB
+        K1["Telefon<br/>(böngésző)"]
+        K2["Tablet<br/>(böngésző)"]
+        K3["Laptop<br/>(böngésző)"]
+    end
+
+    subgraph BG["Bridge gép – Windows"]
+        direction TB
+        B["obs_bridge.exe<br/>HTTPS szerver, 8443-as port"]
+        D[("Adatmappa az exe mellett<br/>config.json, sessions.json,<br/>cert.pem, obs_bridge.log")]
+        B --- D
+    end
+
+    subgraph OG["OBS gép"]
+        O["OBS Studio 30+<br/>beépített obs-websocket<br/>4455-ös port"]
+    end
+
+    K1 -- "HTTPS (titkosított)<br/>jelszavas belépés" --> B
+    K2 -- "HTTPS" --> B
+    K3 -- "HTTPS" --> B
+    B -- "WebSocket (obs-websocket v5)<br/>OBS jelszóval" --> O
+```
+
+| Kapcsolat | Ki kezdeményezi | Protokoll és port | Védelem | Tűzfal |
+|---|---|---|---|---|
+| Kliens → bridge | a böngésző | HTTPS, alapból **8443** | TLS titkosítás; felületi jelszó, utána munkamenet-süti | a bridge gépén bejövő szabály kell (az `install` felveszi) |
+| Bridge → OBS | a bridge | WebSocket, alapból **4455** | OBS WebSocket jelszó (kihívás-válasz alapú, a jelszó nem megy át a hálón); a forgalom **nem titkosított**, ezért csak megbízható helyi hálón használd | az OBS gépén bejövő szabály kell a 4455-ös portra |
+
+- **Csak a bridge-nek kell elérnie az OBS-t.** A klienseknek elég a bridge címét ismerniük; az OBS gép címe és jelszava a bridge konfigjában van.
+- **A bridge és az OBS lehet ugyanazon a gépen.** Ilyenkor az OBS címe `127.0.0.1:4455`, és az OBS portját nem kell megnyitni a hálózat felé.
+- **Egyszerre 1–3 kliens** használhatja a felületet, közös jelszóval. Minden kliens ugyanazt az állapotot látja.
+
+### Hogyan kapcsolódik a bridge az OBS-hez
+
+```mermaid
+sequenceDiagram
+    participant B as Bridge
+    participant O as OBS (obs-websocket)
+    B->>O: kapcsolódás (cím a Beállításokból)
+    O-->>B: kihívás a hitelesítéshez
+    B->>O: válasz az OBS jelszóval számolva
+    alt rossz jelszó
+        O-->>B: elutasítás
+        Note over B: hiba a felületen: Hibás OBS jelszó
+    else jó jelszó
+        O-->>B: elfogadva
+        B->>O: verzió lekérése (legalább OBS 30 kell)
+        B->>O: jelenetek, Stúdió mód, audio források, elemek, stream és felvétel lekérése
+        O-->>B: aktuális állapot
+        Note over B: innentől kapcsolódva
+        loop amíg a kapcsolat él
+            O-)B: események, pl. jelenetváltás, némítás, felvétel indul
+        end
+    end
+```
+
+1. A bridge indításkor és az OBS beállítások mentésekor kapcsolódik.
+2. Bejelentkezik az OBS jelszavával, és ellenőrzi az OBS verzióját.
+3. Lekéri a teljes állapotot. Csak ezután jelzi a felület, hogy kapcsolódva van.
+4. Ezután az OBS **magától értesíti** a bridge-et minden változásról. Ezt a bridge egy saját tárolt állapotban vezeti, és innen szolgálja ki a klienseket.
+5. Ha az OBS nem érhető el vagy a kapcsolat megszakad, a bridge **folyamatosan újrapróbálkozik**: 2 másodperctől növekvő, legfeljebb 30 másodperces szünetekkel. Megszakadás után az első próba azonnal történik. Közben a felület piros sávval jelzi a hiba okát.
+
+### Hogyan kapcsolódnak a kliensek a bridge-hez
+
+```mermaid
+sequenceDiagram
+    actor F as Felhasználó
+    participant K as Böngésző
+    participant B as Bridge
+    participant O as OBS
+    F->>K: megnyitja a bridge címét (https, 8443-as port)
+    K->>B: oldal kérése
+    B-->>K: nincs belépve, ezért a belépési oldal
+    F->>K: jelszó megadása
+    K->>B: belépés
+    B-->>K: munkamenet-süti (30 napig él)
+    K->>B: vezérlő oldal
+    K->>B: élő frissítési csatorna megnyitása (nyitva marad)
+    B-->>K: teljes állapot
+    F->>K: jelenetgomb megnyomása
+    K->>B: parancs: jelenetváltás
+    B->>O: jelenetváltási kérés
+    O-->>B: rendben
+    B-->>K: válasz az új állapottal
+    O-)B: esemény: megváltozott az élő jelenet
+    B--)K: új állapot minden nyitott böngészőnek
+```
+
+1. **Belépés.** A böngésző HTTPS-en éri el a bridge-et. Az első alkalommal el kell fogadni az önaláírt tanúsítványt. Belépés után a böngésző egy munkamenet-sütit kap, így 30 napig nem kell újra belépni.
+2. **Élő frissítés.** A vezérlő oldal megnyit egy folyamatosan nyitva maradó csatornát (Server-Sent Events). Ezen a bridge először a teljes állapotot küldi el, majd **minden változáskor újra**, akár a felületről, akár közvetlenül az OBS-ben történt.
+3. **Parancsok.** Egy gombnyomás egy rövid HTTPS kérés a bridge-nek, amely továbbítja az OBS-nek. A változás az OBS eseményén keresztül **minden nyitott böngészőben** megjelenik, nem csak abban, amelyikben megnyomták.
+4. **Megszakadás.** Ha a böngésző kapcsolata megszakad (pl. telefon alvó mód), magától újracsatlakozik, és ilyenkor először a teljes aktuális állapotot kapja meg. Így semmi nem vész el.
+
+---
+
 ## 1. Előkészületek
 
 ### Az OBS gépén

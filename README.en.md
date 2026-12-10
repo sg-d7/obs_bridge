@@ -20,6 +20,115 @@ Browser ──HTTPS──> OBS Bridge (this program) ──obs-websocket──> 
 
 ---
 
+## System architecture
+
+The system has three parties:
+- **OBS**, on one computer;
+- **the bridge** (`obs_bridge.exe`), on a Windows computer;
+- **the clients**: the users' browsers on phones, tablets or laptops.
+
+Clients **never connect to OBS directly**: they always control it through the bridge.
+
+### Network overview
+
+```mermaid
+flowchart LR
+    subgraph CL["Clients – any device on the local network"]
+        direction TB
+        C1["Phone<br/>(browser)"]
+        C2["Tablet<br/>(browser)"]
+        C3["Laptop<br/>(browser)"]
+    end
+
+    subgraph BC["Bridge computer – Windows"]
+        direction TB
+        B["obs_bridge.exe<br/>HTTPS server, port 8443"]
+        D[("Data folder next to the exe<br/>config.json, sessions.json,<br/>cert.pem, obs_bridge.log")]
+        B --- D
+    end
+
+    subgraph OC["OBS computer"]
+        O["OBS Studio 30+<br/>built-in obs-websocket<br/>port 4455"]
+    end
+
+    C1 -- "HTTPS (encrypted)<br/>password login" --> B
+    C2 -- "HTTPS" --> B
+    C3 -- "HTTPS" --> B
+    B -- "WebSocket (obs-websocket v5)<br/>with the OBS password" --> O
+```
+
+| Connection | Initiated by | Protocol and port | Protection | Firewall |
+|---|---|---|---|---|
+| Client → bridge | the browser | HTTPS, **8443** by default | TLS encryption; interface password, then a session cookie | an inbound rule is needed on the bridge computer (`install` adds it) |
+| Bridge → OBS | the bridge | WebSocket, **4455** by default | OBS WebSocket password (challenge–response, the password itself never crosses the network); the traffic is **not encrypted**, so use it only on a trusted local network | an inbound rule for port 4455 is needed on the OBS computer |
+
+- **Only the bridge needs to reach OBS.** Clients only need to know the bridge's address; the OBS address and password are stored in the bridge's configuration.
+- **The bridge and OBS can run on the same computer.** In that case the OBS address is `127.0.0.1:4455`, and the OBS port does not need to be opened to the network.
+- **1–3 clients** can use the interface at the same time, with a shared password. Every client sees the same state.
+
+### How the bridge connects to OBS
+
+```mermaid
+sequenceDiagram
+    participant B as Bridge
+    participant O as OBS (obs-websocket)
+    B->>O: connect (address from the Settings page)
+    O-->>B: authentication challenge
+    B->>O: response computed from the OBS password
+    alt wrong password
+        O-->>B: rejected
+        Note over B: error on the interface: wrong OBS password
+    else correct password
+        O-->>B: accepted
+        B->>O: query the version (OBS 30 or newer is required)
+        B->>O: query scenes, Studio Mode, audio sources, items, stream and recording
+        O-->>B: current state
+        Note over B: connected from now on
+        loop while the connection is alive
+            O-)B: events, e.g. scene switch, mute, recording started
+        end
+    end
+```
+
+1. The bridge connects at startup and whenever the OBS settings are saved.
+2. It authenticates with the OBS password and checks the OBS version.
+3. It fetches the complete state. Only after that does the interface show it as connected.
+4. From then on, OBS **notifies** the bridge of every change. The bridge keeps this in its own cached state and serves the clients from there.
+5. If OBS cannot be reached or the connection drops, the bridge **keeps retrying**, with pauses growing from 2 seconds up to 30 seconds. After a dropped connection the first retry is immediate. Meanwhile the interface shows the reason in a red bar.
+
+### How clients connect to the bridge
+
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant K as Browser
+    participant B as Bridge
+    participant O as OBS
+    U->>K: opens the bridge address (https, port 8443)
+    K->>B: request page
+    B-->>K: not logged in, so the login page
+    U->>K: enters the password
+    K->>B: login
+    B-->>K: session cookie (valid for 30 days)
+    K->>B: control page
+    K->>B: open the live update channel (stays open)
+    B-->>K: complete state
+    U->>K: presses a scene button
+    K->>B: command: switch scene
+    B->>O: scene switch request
+    O-->>B: OK
+    B-->>K: response with the new state
+    O-)B: event: the live scene changed
+    B--)K: new state to every open browser
+```
+
+1. **Login.** The browser reaches the bridge over HTTPS. The first time, the self-signed certificate has to be accepted. After login the browser receives a session cookie, so there is no need to log in again for 30 days.
+2. **Live updates.** The control page opens a channel that stays open (Server-Sent Events). On it the bridge first sends the complete state, then sends it **again on every change**, whether it was made from the interface or directly in OBS.
+3. **Commands.** Pressing a button sends a short HTTPS request to the bridge, which forwards it to OBS. Through the OBS event the change appears in **every open browser**, not only in the one where the button was pressed.
+4. **Disconnection.** If the browser's connection drops (e.g. a phone goes to sleep), it reconnects by itself and first receives the complete current state. So nothing is lost.
+
+---
+
 ## 1. Preparation
 
 ### On the OBS computer
