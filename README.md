@@ -216,4 +216,4 @@ go test ./...
 ```
 
 - A tesztek valódi OBS nélkül, egy hamis obs-websocket szerverrel futnak.
-- A követelmények a `spec.md`-ben vannak, a tervezési döntések a `docs/dontesek.md`-ben, a fejlesztési jegyzetek a `CLAUDE.md`-ben.
+- A követelmények a `spec.md`-ben vannak, a tervezési döntések a `docs/dontesek.md`-ben, a fejlesztési jegyzetek a `CLAUDE.md`-ben. A forráskód részletes leírása: [`docs/forraskod.md`](docs/forraskod.md).
