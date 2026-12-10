@@ -1,5 +1,7 @@
 # OBS Bridge
 
+Magyar változat · [English version](README.en.md)
+
 Az OBS Bridge egy Windowsos program, amely böngészőből vezérelhetővé teszi egy **másik gépen futó OBS-t** a helyi hálózaton. Telefonról, tabletről vagy laptopról egyszerre 1–3 ember használhatja, közös jelszóval.
 
 Mit lehet vele csinálni:
@@ -216,4 +218,4 @@ go test ./...
 ```
 
 - A tesztek valódi OBS nélkül, egy hamis obs-websocket szerverrel futnak.
-- A követelmények a `spec.md`-ben vannak, a tervezési döntések a `docs/dontesek.md`-ben, a fejlesztési jegyzetek a `CLAUDE.md`-ben. A forráskód részletes leírása: [`docs/forraskod.md`](docs/forraskod.md).
+- A követelmények a `spec.md`-ben vannak, a tervezési döntések a `docs/dontesek.md`-ben, a fejlesztési jegyzetek a `CLAUDE.md`-ben. A forráskód részletes leírása: [`docs/forraskod.md`](docs/forraskod.md) (angolul: [`docs/source-code.md`](docs/source-code.md)).

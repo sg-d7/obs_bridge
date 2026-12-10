@@ -1,5 +1,7 @@
 # Az OBS Bridge forráskódja
 
+Magyar változat · [English version](source-code.md)
+
 Ez a leírás azoknak szól, akik a programot javítani vagy bővíteni szeretnék. Bemutatja a felépítést, a csomagokat, a fontosabb folyamatokat és a bővítés menetét.
 
 A használatról a [README](../README.md), a követelményekről a [spec.md](../spec.md), a tervezési döntésekről (D1–D37) a [dontesek.md](dontesek.md) szól.
