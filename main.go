@@ -20,6 +20,7 @@ import (
 	"obs_bridge/internal/config"
 	"obs_bridge/internal/obs"
 	"obs_bridge/internal/server"
+	"obs_bridge/internal/service"
 	"obs_bridge/internal/tlscert"
 	"obs_bridge/web"
 )
@@ -27,19 +28,93 @@ import (
 // Minden indítási hiba nem nulla kilépési kóddal jár, hogy a szolgáltatáskezelő
 // és a szkriptek is észleljék.
 func main() {
-	if err := run(); err != nil {
+	os.Exit(mainCode(os.Args[1:]))
+}
+
+// mainCode a parancsot végrehajtja, és visszaadja a kilépési kódot.
+func mainCode(args []string) int {
+	cmd, err := service.Parse(args)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "%v\n\n%s", err, service.Usage)
+		return 2
+	}
+	if cmd != service.CmdRun {
+		if err := manage(cmd); err != nil {
+			fmt.Fprintf(os.Stderr, "Hiba: %v\n", err)
+			return 1
+		}
+		return 0
+	}
+
+	if service.IsService() {
+		// Szolgáltatásként nincs konzol: a napló csak fájlba kerül.
+		if err := service.Run(func(ctx context.Context) error { return run(ctx, false) }); err != nil {
+			return 1
+		}
+		return 0
+	}
+
+	// Konzolos mód: a Ctrl+C állítja le.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	if err := run(ctx, true); err != nil {
 		var logged loggedError
 		if !errors.As(err, &logged) {
 			slog.Error(err.Error())
 		}
-		os.Exit(1)
+		return 1
 	}
+	return 0
+}
+
+// manage a szolgáltatáskezelő parancsokat hajtja végre.
+func manage(cmd service.Command) error {
+	if !service.IsAdmin() {
+		return service.ErrNotAdmin
+	}
+	dir, err := dataDir()
+	if err != nil {
+		return err
+	}
+	switch cmd {
+	case service.CmdInstall:
+		cfg, _, err := config.Load(dir)
+		if err != nil {
+			return err
+		}
+		exe, err := os.Executable()
+		if err != nil {
+			return err
+		}
+		if err := service.Install(exe, dir, cfg.Port); err != nil {
+			return err
+		}
+		fmt.Printf("A(z) %s szolgáltatás telepítve (port: %d). Indítás: obs_bridge.exe start\n", service.Name, cfg.Port)
+	case service.CmdUninstall:
+		if err := service.Uninstall(dir); err != nil {
+			return err
+		}
+		fmt.Println("A szolgáltatás és a tűzfalszabály eltávolítva; az adatok megmaradtak.")
+	case service.CmdStart:
+		if err := service.Start(); err != nil {
+			return err
+		}
+		fmt.Println("A szolgáltatás fut.")
+	case service.CmdStop:
+		if err := service.Stop(); err != nil {
+			return err
+		}
+		fmt.Println("A szolgáltatás leállt.")
+	}
+	return nil
 }
 
 // loggedError: a hibát a run már naplózta (a naplófájl lezárása előtt).
 type loggedError struct{ error }
 
-func run() (err error) {
+// run elindítja a bridge-et, és a parent megszűnéséig fut. Konzolos módban a
+// napló a konzolra is kerül.
+func run(parent context.Context, console bool) (err error) {
 	dataDir, err := dataDir()
 	if err != nil {
 		return err
@@ -70,8 +145,12 @@ func run() (err error) {
 		slog.SetDefault(consoleLog)
 		logFile.Close()
 	}()
-	// Előbb a fájlba ír: ha nincs konzol (szolgáltatás), a napló attól még megmarad.
-	slog.SetDefault(slog.New(slog.NewTextHandler(io.MultiWriter(logFile, os.Stderr), nil)))
+	// Előbb a fájlba ír: ha a konzolra írás hibát ad, a napló attól még megmarad.
+	var logOut io.Writer = logFile
+	if console {
+		logOut = io.MultiWriter(logFile, os.Stderr)
+	}
+	slog.SetDefault(slog.New(slog.NewTextHandler(logOut, nil)))
 	// Az indítási hiba még a napló lezárása előtt a fájlba kerül.
 	defer func() {
 		if err != nil {
@@ -110,9 +189,9 @@ func run() (err error) {
 		return err
 	}
 
-	// A ctx a Ctrl+C-re szűnik meg; ez állítja le az OBS kapcsolatot és a
-	// nyitott élő frissítési folyamokat is.
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	// A ctx leállításkor (Ctrl+C vagy a szolgáltatás leállítása) szűnik meg; ez
+	// állítja le az OBS kapcsolatot és a nyitott élő frissítési folyamokat is.
+	ctx, stop := context.WithCancel(parent)
 	defer stop()
 
 	obsClient := obs.NewWithTarget(server.OBSTarget(cfg))

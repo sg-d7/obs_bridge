@@ -21,6 +21,7 @@ import (
 
 	"obs_bridge/internal/applog"
 	"obs_bridge/internal/config"
+	"obs_bridge/internal/service"
 )
 
 // builtExe a TestMain által egyszer lefordított program.
@@ -76,11 +77,11 @@ func writeConfig(t *testing.T, dir string) int {
 }
 
 // runToEnd lefuttatja a programot, és visszaadja a kimenetét és a kilépési kódot.
-func runToEnd(t *testing.T, exe string) (string, int) {
+func runToEnd(t *testing.T, exe string, args ...string) (string, int) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, exe).CombinedOutput()
+	out, err := exec.CommandContext(ctx, exe, args...).CombinedOutput()
 	if ctx.Err() != nil {
 		t.Fatalf("a program nem állt le magától; kimenet:\n%s", out)
 	}
@@ -315,3 +316,25 @@ func TestStartupLogHasNoSessionToken(t *testing.T) {
 }
 
 func (b *syncBuffer) Bytes() []byte { return []byte(b.String()) }
+
+func TestCommandUnknownShowsUsage(t *testing.T) {
+	_, exe := installExe(t)
+	out, code := runToEnd(t, exe, "telepit")
+	if code == 0 || !strings.Contains(out, "Használat:") {
+		t.Fatalf("kód %d, kimenet:\n%s", code, out)
+	}
+}
+
+func TestCommandInstallWithoutAdmin(t *testing.T) {
+	if service.IsAdmin() {
+		t.Skip("rendszergazdaként fut")
+	}
+	dir, exe := installExe(t)
+	out, code := runToEnd(t, exe, "install")
+	if code == 0 || !strings.Contains(out, "rendszergazda") {
+		t.Fatalf("kód %d, kimenet:\n%s", code, out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, config.FileName)); !os.IsNotExist(err) {
+		t.Fatal("jog nélküli install fájlt hozott létre")
+	}
+}
